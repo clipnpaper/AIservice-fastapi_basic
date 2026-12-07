@@ -19,11 +19,11 @@ from starlette.middleware.sessions import SessionMiddleware
 # TODO 1: 비밀 키 만들기
 #   os.environ.get("SESSION_SECRET_KEY") 가 없으면 secrets.token_hex(32) 사용
 #   ⚠️ os.environ.get(...)만 쓰면 값이 없을 때 None → 키가 문자열 "None"이 되어 누구나 위조 가능!
-SESSION_SECRET_KEY = ""
+SESSION_SECRET_KEY = os.environ.get("SESSION_SECRET_KEY", secrets.token_hex(32))
 
 app = FastAPI(title="인증 05 - Session")
 # TODO 2: app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET_KEY, max_age=60 * 60)
-
+app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET_KEY, max_age=60*60)
 
 def hash_password(plain: str) -> str:
     return bcrypt.hashpw(plain.encode(), bcrypt.gensalt()).decode()
@@ -39,7 +39,10 @@ class LoginIn(BaseModel):
 
 def get_session_user(request: Request) -> str:
     # TODO 3: request.session.get("username") → None이면 HTTPException(401, "Login required") → 아니면 반환
-    pass
+    user = request.session.get("username")
+    if user is None:
+        raise HTTPException(status_code=401, detail="Login required")
+    return user
 
 
 # TODO 4: POST /login (body: LoginIn, request: Request)
@@ -47,14 +50,32 @@ def get_session_user(request: Request) -> str:
 #   ② request.session.clear()                  ← 이전 사용자의 세션 데이터 정리 (채점 항목!)
 #   ③ request.session["username"] = body.username
 #   ④ return {"message": f"{body.username} logged in"}
-
+@app.post("/login")
+def post_login(body: LoginIn, request: Request):
+    hashed_password = USERS_DB.get(body.username)
+    if hashed_password is None or not bcrypt.checkpw(body.password.encode(), hashed_password.encode()):
+        raise HTTPException(status_code=401, detail="Incorrect username or password")
+    request.session.clear()
+    request.session["username"] = body.username
+    return {"message": f"{body.username} logged in"}
 
 # TODO 5: GET /me → {"username": username}   (Depends(get_session_user))
+@app.get("/me")
+def get_me(username: str = Depends(get_session_user)):
+    return {"username": username}
 
 
 # TODO 6-1: GET /visit → 세션의 "visits"를 1 증가 → {"username": …, "visits": …}  (로그인 필요)
-# TODO 6-2: POST /logout → request.session.clear() → {"message": "logged out"}
+@app.get("/visit")
+def get_visit(request: Request, username: str = Depends(get_session_user)):
+    request.session["visits"] = request.session.get("visits",0) + 1
+    return {"username": username, "visits": request.session["visits"]}
 
+# TODO 6-2: POST /logout → request.session.clear() → {"message": "logged out"}
+@app.post("/logout")
+def post_logout(request: Request):
+    request.session.clear()
+    return {"message": "logged out"}
 
 @app.get("/peek")
 def peek(request: Request):
