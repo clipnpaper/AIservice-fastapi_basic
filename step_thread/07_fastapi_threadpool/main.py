@@ -28,16 +28,25 @@ def thread_name() -> str:
 
 # TODO 1: GET /sync — def 함수
 #   time.sleep(1) 후 {"type": "def + time.sleep", "thread": thread_name()} 반환
-
+@app.get("/sync")
+def get_sync():
+    time.sleep(1)
+    return {"type": "def + time.sleep", "thread": thread_name()}
 
 # TODO 2: GET /async-block — async def 함수
 #   time.sleep(1) 후 {"type": "async def + time.sleep", "thread": thread_name()} 반환
 #   ※ 일부러 잘못된 코드를 만들어 보는 것! (await 없는 동기 대기)
-
+@app.get("/async-block")
+async def get_async_block():
+    time.sleep(1)
+    return {"type" : "async def + time.sleep", "thread": thread_name()}
 
 # TODO 3: GET /async-ok — async def 함수
 #   await asyncio.sleep(1) 후 {"type": "async def + await asyncio.sleep", "thread": thread_name()} 반환
-
+@app.get("/async-ok")
+async def get_async_ok():
+    await asyncio.sleep(1)
+    return {"type": "async def + await asyncio.sleep", "thread": thread_name()}
 
 # ---------------------------------------------------------------------
 # 🤔 생각해 보기

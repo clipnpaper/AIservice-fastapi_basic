@@ -32,12 +32,21 @@ class Store:
 
     def order(self, order_id: int, delay: float, use_lock: bool = True) -> tuple:
         # TODO 1: use_lock이 True면 with self.lock: 안에서, 아니면 그냥 self._process(...) 호출
-        pass
+        if use_lock:
+            with self.lock:
+                return self._process(order_id, delay)
+        else:
+            return self._process(order_id, delay)
 
     def _process(self, order_id: int, delay: float) -> tuple:
         # TODO 2: ① 재고 확인 → ② time.sleep(delay) → ③ 재고 -1 → (order_id, "성공", 쓰레드이름)
         #         재고가 없으면 (order_id, "품절", 쓰레드이름)
-        pass
+        if self.stock <= 0:
+            return (order_id, "품절", threading.current_thread().name)
+        time.sleep(delay)
+        self.stock -= 1
+        return (order_id, "성공", threading.current_thread().name)
+        
 
 
 def run(use_lock: bool) -> None:
@@ -50,10 +59,21 @@ def run(use_lock: bool) -> None:
     #   executor.submit(store.order, i, delays[i - 1], use_lock)
     #   as_completed로 결과를 모아 results 리스트에 저장
     results = []
-    sec = time.perf_counter() - start
+    with ThreadPoolExecutor(max_workers=5, thread_name_prefix="pool") as executor:
+            futures = [executor.submit(store.order, i, delays[i - 1], use_lock) for i in range(1,21)]
+            for future in as_completed(futures): results.append(future.result())
+    sec = time.perf_counter() - start 
 
     # TODO 4: 성공 수 · 품절 수 · 남은 재고(store.stock) · 걸린 시간(sec) 출력
+    success = 0
+    out_of_stock = 0
+    for result in results:
+        if result[1] == "성공":
+            success += 1
+        else: 
+            out_of_stock += 1
 
+    print(f"성공 {success} · 품절 {out_of_stock} · 남은 재고 ({store.stock}) · 걸린 시간({sec})")
 
 print("[1] Lock 사용")
 run(use_lock=True)
@@ -64,3 +84,13 @@ run(use_lock=False)
 # TODO 5 (도전): 정확하면서 더 빠른 버전 만들기
 #   힌트: 오래 걸리는 time.sleep(결제 확인)까지 Lock 안에 있으면 사실상 한 명씩 처리된다.
 #        Lock 안에서는 "재고 확인 + 차감(예약)"만 하고, 결제 확인은 Lock 밖에서 하면?
+def order_fast(self, order_id: int, delay: float) -> tuple:
+    name = threading.current_thread().name
+
+    with self.lock:                 
+        if self.stock <= 0:
+            return (order_id, "품절", name)
+        self.stock -= 1            
+
+    time.sleep(delay)               
+    return (order_id, "성공", name)

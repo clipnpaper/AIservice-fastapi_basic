@@ -27,32 +27,47 @@ def cook() -> None:
         #   ④ with log_lock: done_log.append((order, name))
         #   ⑤ print(f"  🍳 {name}: {order} 완료")
         #   ⑥ orders.task_done()            ← "하나 처리 끝" 알림 (빠뜨리면 join이 영원히 대기!)
-        break   # ← TODO 1을 작성한 뒤 이 줄을 지우세요
-
-
+        # ← TODO 1을 작성한 뒤 이 줄을 지우세요
+        order = orders.get()
+        if order is None:
+            orders.task_done()      
+            break
+        time.sleep(0.3)
+        with log_lock:
+            done_log.append((order,name))
+            print(f"  🍳 {name}: {order} 완료")
+        orders.task_done()                
+  
 def take_orders() -> None:
     """생산자"""
     # TODO 2: "주문1" ~ "주문9" 를 orders.put() 으로 넣고 접수 메시지 출력
-    pass
+    for name in [f"주문{n}" for n in range(1,10)]:
+        orders.put(name)
 
 
 start = time.perf_counter()
 # TODO 3: 요리사 쓰레드 3개 생성 (name="요리사1"~"요리사3") 후 start
-chefs = []
-
+chefs = [threading.Thread(target=cook, name=name) for name in ["요리사1", "요리사2", "요리사3"]]
+for chef in chefs:
+    chef.start()
 take_orders()
 # TODO 4:
 #   ① orders.join()                       ← 넣은 주문이 모두 task_done 될 때까지 대기
 #   ② 요리사 수만큼 orders.put(None)       ← 종료 신호
 #   ③ 모든 요리사 join()
+orders.join()
+for _ in range(3):
+    orders.put(None)
+for chef in chefs:
+    chef.join()
 
 print(f"\n  처리한 주문 {len(done_log)}개  ⏱ {time.perf_counter() - start:.2f}초")
 
 
 # ---------------------------------------------------------------------
 # 🤔 생각해 보기
-#   1) ⑥ task_done()을 빠뜨리면 어떻게 될까?
-#   2) 종료 신호(None)를 요리사 수보다 적게 넣으면?
+#   1) ⑥ task_done()을 빠뜨리면 어떻게 될까?  큐 카운터가 줄지 않으므로, orders.join()에서 데드락이 발생한다.
+#   2) 종료 신호(None)를 요리사 수보다 적게 넣으면?   orders.get()에서 빈큐를 계속 기다리게 됩니다.
 #   3) FastAPI의 쓰레드 풀도 내부적으로 "일을 넣고 → 일꾼이 꺼내 가는" 구조다.
 #      ThreadPoolExecutor와 이 예제의 공통점은?
 # ---------------------------------------------------------------------
