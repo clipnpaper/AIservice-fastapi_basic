@@ -35,19 +35,20 @@ def cook() -> None:
         time.sleep(0.3)
         with log_lock:
             done_log.append((order,name))
-            print(f"  🍳 {name}: {order} 완료")
+        print(f"  🍳 {name}: {order} 완료")
         orders.task_done()                
   
 def take_orders() -> None:
     """생산자"""
     # TODO 2: "주문1" ~ "주문9" 를 orders.put() 으로 넣고 접수 메시지 출력
-    for name in [f"주문{n}" for n in range(1,10)]:
-        orders.put(name)
+    for i, food in enumerate(["오므라이스", "돈까스", "피자", "파스타", "리조또", "샐러드", "뇨끼", "라자냐", "티라미수", "젤라또"]):
+        orders.put(f"[주문{i+1}] {food}")
+        print(f" 접수 : [주문{i+1}] {food}")
 
 
 start = time.perf_counter()
 # TODO 3: 요리사 쓰레드 3개 생성 (name="요리사1"~"요리사3") 후 start
-chefs = [threading.Thread(target=cook, name=name) for name in ["요리사1", "요리사2", "요리사3"]]
+chefs = [threading.Thread(target=cook, name=f"요리사{i}") for i in range(1,4)]
 for chef in chefs:
     chef.start()
 take_orders()
@@ -64,10 +65,18 @@ for chef in chefs:
 print(f"\n  처리한 주문 {len(done_log)}개  ⏱ {time.perf_counter() - start:.2f}초")
 
 
+
+
 # ---------------------------------------------------------------------
 # 🤔 생각해 보기
 #   1) ⑥ task_done()을 빠뜨리면 어떻게 될까?  큐 카운터가 줄지 않으므로, orders.join()에서 데드락이 발생한다.
 #   2) 종료 신호(None)를 요리사 수보다 적게 넣으면?   orders.get()에서 빈큐를 계속 기다리게 됩니다.
 #   3) FastAPI의 쓰레드 풀도 내부적으로 "일을 넣고 → 일꾼이 꺼내 가는" 구조다.
 #      ThreadPoolExecutor와 이 예제의 공통점은?
+#  => 둘 다 "생산자-소비자 패턴"이다.
+#     - 작업(주문)을 공유 큐에 넣고, 미리 만들어 둔 고정된 수의 워커(요리사)가 꺼내 처리한다.
+#     - 스레드를 작업마다 새로 만들지 않고 재사용하므로 생성 비용과 동시 실행 수를 제어할 수 있다.
+#     - 차이는 추상화 수준뿐이다. 이 예제는 Queue/스레드/종료 신호(None)/task_done()을 직접 관리하고,
+#       ThreadPoolExecutor는 내부 큐(SimpleQueue)와 워커 스레드를 감싸서
+#       submit()으로 작업을 넣고 Future로 결과를 받게 해 준다.
 # ---------------------------------------------------------------------
